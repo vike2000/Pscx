@@ -1671,6 +1671,8 @@ function Set-ReadOnly
     The path to the root of the tree that will be shown.
 .PARAMETER Depth
     Specifies how many levels of the specified path are recursed and shown.
+.PARAMETER Where
+    A ScriptBlock that receives a param([string]$ItemPath) and where return is used to toggle showing an item and its recursion.
 .PARAMETER IndentSize
     The size of the indent per level. The default is 3.  Minimum value is 1.
 .PARAMETER Force
@@ -1689,6 +1691,9 @@ function Set-ReadOnly
     PowerShell.exe host is 80 (characters).
 .PARAMETER UseAsciiLineArt
     Displays line art using only ASCII characters.
+.EXAMPLE
+    C:\PS> Show-Tree C:\MyRepository -ShowLeaf -Where {$_.Name -notin '.git', '.gitignore'}
+    Shows all the container and leaf items, recursing all but items named '.git' or '.gitignore'.
 .EXAMPLE
     C:\PS> Show-Tree C:\Users -Depth 2
     Shows the directory tree structure, recursing down two levels.
@@ -1723,6 +1728,10 @@ function Show-Tree
         [ValidateRange(0, 2147483647)]
         [int]
         $Depth = [int]::MaxValue,
+
+        [Parameter()]
+        [ScriptBlock]
+        $Where,
 
         [Parameter()]
         [switch]
@@ -1821,7 +1830,7 @@ function Show-Tree
         {
             if ($IsLast.Count -eq 0)
             {
-                $itemText = Resolve-Path -LiteralPath $ItemPath | Foreach {$_.Path}
+                $itemText = Resolve-Path -LiteralPath $ItemPath | Foreach-Object {$_.Path}
                 CompactString $itemText
             }
             else
@@ -1862,7 +1871,11 @@ function Show-Tree
             if ($isContainer -and ($IsLast.Count -lt $Depth))
             {
                 $childItems = @(Get-ChildItem -LiteralPath $ItemPath -Force:$Force -ErrorAction $ErrorActionPreference |
-                                Where-Object {$ShowLeaf -or $_.PSIsContainer} | Select-Object PSPath, PSChildName)
+                                Where-Object {$ShowLeaf -or $_.PSIsContainer})
+                if ($Where)
+                {
+                    $childitems = @($childItems|Where-Object $Where)
+                }
             }
 
             # Track parent's "last item" status to determine which level gets a vertical bar
@@ -1892,7 +1905,7 @@ function Show-Tree
 
                 for ($i=0; $i -lt $props.Count; $i++)
                 {
-                    $IsLast[-1] = ($i -eq $props.count -1) -and ($childItems.Count -eq 0)
+                    $IsLast[-1] = ($i -eq $props.count - 1) -and ($childItems.Count -eq 0)
 
                     $prop = $props[$i]
                     ShowPropertyText $prop.Name $prop.Value $IsLast
@@ -1918,7 +1931,7 @@ function Show-Tree
         if ($psCmdlet.ParameterSetName -eq "Path")
         {
             # In the -Path (non-literal) resolve path in case it is wildcarded.
-            $resolvedPaths = @($Path | Resolve-Path | Foreach {"$_"})
+            $resolvedPaths = @($Path | Resolve-Path | Foreach-Object {"$_"})
         }
         else
         {
